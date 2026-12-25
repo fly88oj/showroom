@@ -15,9 +15,16 @@ export const CLI_TABLE: { web: string; cli: string; adminOnly?: boolean }[] = [
   { web: "备份下载 / 恢复上传 / 重置", cli: "showroom db dump / restore / reset" },
 ];
 
-export const TOOLS_TABLE: { file: string; desc: string }[] = [
+/** Skill 包解压安装后由 AI 助手执行：粘贴给助手即可（包在控制台登录后下载，助手拿不到下载地址）。 */
+export const SKILL_AGENT_MSG = `安装 Showroom 发布技能：
+1. 找到我已从 Showroom 控制台下载的 showroom-publisher.zip（一般在 ~/Downloads），解压到 ~/.agents/skills/，确认 ~/.agents/skills/showroom-publisher/SKILL.md 存在。
+2. 按 SKILL.md 执行：用 scripts/install-cli.sh 安装我下载的 showroom 二进制，然后 showroom doctor。
+完成后告诉我结果。`;
+
+export type ToolEntry = { file: string; desc: string; agent?: string };
+export const TOOLS_TABLE: ToolEntry[] = [
   { file: "showroom", desc: "CLI 二进制（Linux x86_64）：下载后 chmod +x showroom 放入 PATH（如 ~/.local/bin）。" },
-  { file: "showroom-publisher.md", desc: "Agent Skill（SKILL.md）：AI 助手的 Showroom 发布代理技能文件。" },
+  { file: "showroom-publisher.zip", desc: "Agent Skill 包：AI 助手的 Showroom 发布技能（SKILL.md、CLI 参考、安装脚本）。解压到 ~/.agents/skills/ 即安装。", agent: SKILL_AGENT_MSG },
   { file: "platform_rsa.pub", desc: "平台公钥（PEM）：镜像上传与数据库恢复的加密信封公钥。" },
 ];
 

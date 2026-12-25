@@ -1070,10 +1070,11 @@ fn is_active_api() -> bool {
     dockerops::run_tolerant("systemctl", &["is-active", "showroom-api"]) == "active"
 }
 
-/// _bootstrap/public 刷新（/_api/tool/* 下发源，控制台内下载）：幂等拷贝两件——
+/// _bootstrap/public 刷新（/_api/tool/* 下发源，控制台内下载）：幂等拷贝——
 /// - platform_rsa.pub：state/ → _bootstrap/public/（公钥本就公开，whoami 亦随发）
-/// - showroom-publisher.md：宿主 ~/.agents/skills/showroom-publisher/SKILL.md（Agent
-///   Skill；缺源静默跳过——部署脚本可直拷，serve 启动 / setup upgrade 时再收敛）
+///
+/// Agent Skill 包 showroom-publisher.zip 为编译期内嵌、/_api/tool 现场生成，不经此处；
+/// 旧版本落在此的 showroom-publisher.md（白名单已不收）顺手移除，不留旧手册残留。
 ///
 /// 返回备注行（upgrade notes / serve 启动日志各取所需）。
 pub fn refresh_bootstrap_public(root: &Path) -> Vec<String> {
@@ -1085,12 +1086,9 @@ pub fn refresh_bootstrap_public(root: &Path) -> Vec<String> {
     if let Ok(n) = fs::copy(root.join("state/platform_rsa.pub"), dir.join("platform_rsa.pub")) {
         notes.push(format!("platform_rsa.pub → _bootstrap/public（{n}B）"));
     }
-    let home = std::env::var("HOME").unwrap_or_else(|_| "/root".to_string());
-    let skill = Path::new(&home).join(".agents/skills/showroom-publisher/SKILL.md");
-    if skill.is_file() {
-        if let Ok(n) = fs::copy(&skill, dir.join("showroom-publisher.md")) {
-            notes.push(format!("showroom-publisher.md → _bootstrap/public（{n}B）"));
-        }
+    let stale = dir.join("showroom-publisher.md");
+    if stale.is_file() && fs::remove_file(&stale).is_ok() {
+        notes.push("showroom-publisher.md（旧版 Skill 文件）已从 _bootstrap/public 移除".into());
     }
     notes
 }
@@ -1178,7 +1176,7 @@ pub fn upgrade(bin: Option<&Path>) -> R<Value> {
     if Path::new("/usr/local/bin/showroom").exists() {
         fs::copy("/usr/local/bin/showroom", root.join("_bootstrap/showroom"))?;
     }
-    // _bootstrap/public（/_api/tool/* 下发源）：平台公钥 + Agent Skill（幂等收敛）
+    // _bootstrap/public（/_api/tool/* 下发源）：平台公钥（幂等收敛；Skill 包编译期内嵌不落盘）
     for n in refresh_bootstrap_public(&root) {
         notes.push(n);
     }
@@ -1196,6 +1194,20 @@ pub fn upgrade(bin: Option<&Path>) -> R<Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// 升级收敛：旧版落在 _bootstrap/public 的 showroom-publisher.md 被移除并记备注；
+    /// 没有 leftovers 时无备注（幂等）。
+    #[test]
+    fn refresh_bootstrap_public_removes_stale_skill_md() {
+        let root = troot("stale-skill-md");
+        let dir = root.join("_bootstrap/public");
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(dir.join("showroom-publisher.md"), "# 旧手册").unwrap();
+        let notes = refresh_bootstrap_public(&root);
+        assert!(notes.iter().any(|n| n.contains("showroom-publisher.md")), "{notes:?}");
+        assert!(!dir.join("showroom-publisher.md").exists());
+        assert!(!refresh_bootstrap_public(&root).iter().any(|n| n.contains("showroom-publisher")), "二次运行幂等");
+    }
     use crate::middleware::FrpMode;
 
     fn troot(name: &str) -> PathBuf {

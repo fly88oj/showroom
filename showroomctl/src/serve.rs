@@ -124,8 +124,8 @@ pub async fn run(root: PathBuf) -> R<()> {
     for l in ops::migrate_legacy(&root) {
         eprintln!("showroomctl: migrate: {l}");
     }
-    // 工具分发源刷新（/_api/tool/*）：平台公钥 + Agent Skill 落 _bootstrap/public/
-    //（幂等拷贝；首跑生成的 platform_rsa 此刻同步，Skill 宿主缺源时静默跳过待部署侧补）
+    // 工具分发源刷新（/_api/tool/*）：平台公钥落 _bootstrap/public/
+    //（幂等拷贝；首跑生成的 platform_rsa 此刻同步。Skill 包为编译期内嵌，不落盘）
     for l in setup::refresh_bootstrap_public(&root) {
         eprintln!("showroomctl: bootstrap-public: {l}");
     }
@@ -226,7 +226,7 @@ async fn dispatch(
     }
     let q = qmap(uri);
     // —— 工具分发（控制台内下载）：GET /_api/tool/<filename> ——
-    // 白名单三件（CLI 二进制 / Agent Skill / 平台公钥），文件在 _bootstrap/public/
+    // 白名单三件（CLI 二进制 / Agent Skill 包 / 平台公钥）：CLI 与公钥在 _bootstrap/public/，
     //（setup 升级与服务启动时刷新）。白名单=精确字符串匹配：名单外（含 ../ 穿越形状、
     // 空名字）一律 E_NOTFOUND，与未知端点同形；统一走上方 SR-SIG1 验签（无额外豁免）。
     if method == "GET" {
@@ -913,29 +913,39 @@ async fn dispatch(
 
 // —— 工具分发（GET /_api/tool/<filename>）：控制台内下载 CLI / Skill / 平台公钥 ——
 
-/// /_api/tool 白名单（精确字符串匹配；路径 = _bootstrap/public/<filename>）。
-pub const TOOL_WHITELIST: [&str; 3] = ["showroom", "showroom-publisher.md", "platform_rsa.pub"];
+/// /_api/tool 白名单（精确字符串匹配；文件名须与控制台 help.ts TOOLS_TABLE 一致——
+/// wasm 边界两侧无法共享常量，改名两端同步。showroom skill 包=编译期内嵌生成，其余 = _bootstrap/public/<filename>）。
+pub const TOOL_WHITELIST: [&str; 3] = ["showroom", showroom_common::skillpkg::SKILL_ZIP, "platform_rsa.pub"];
 
-/// 白名单内文件全量读取返回（showroom 二进制 ~5MB 内可接受，免流式分片）；
-/// Content-Type 按扩展名：无扩展名（二进制）→ octet-stream、.md → text/markdown、.pub → text/plain。
+/// 白名单内文件全量读取返回（showroom 二进制 ~5MB 内可接受，免流式分片）；Skill 包
+/// （showroom-publisher.zip）由编译期内嵌的 skills/showroom-publisher/ 现场生成——与
+/// `showroom skill install` 同源，不依赖宿主文件。Content-Type 按扩展名：无扩展名（二进制）
+/// → octet-stream、.zip → application/zip、.pub → text/plain。
 /// 缺文件 → E_NOTFOUND（验签后的如实报错：提示部署侧未刷新 _bootstrap/public）。
 async fn tool_get(s: &S, name: &str) -> Result<Response, ApiError> {
     let name = name.to_string(); // blk 闭包需 'static：先收所有权
     if !TOOL_WHITELIST.contains(&name.as_str()) {
         return Err(ApiError::new("E_NOTFOUND", format!("no such tool: {name}")));
     }
-    let ct = if name.ends_with(".md") {
-        "text/markdown; charset=utf-8"
+    let ct = if name.ends_with(".zip") {
+        "application/zip"
     } else if name.ends_with(".pub") {
         "text/plain; charset=utf-8"
     } else {
         "application/octet-stream"
     };
+    if name == showroom_common::skillpkg::SKILL_ZIP {
+        return tool_response(ct, showroom_common::skillpkg::zip_bytes());
+    }
     let p = s.root.join("_bootstrap/public").join(&name);
     let bytes = blk(move || {
         std::fs::read(&p).map_err(|e| ApiError::new("E_NOTFOUND", format!("tool '{name}' 读取失败（_bootstrap/public 未刷新？）: {e}")))
     })
     .await?;
+    tool_response(ct, bytes)
+}
+
+fn tool_response(ct: &'static str, bytes: Vec<u8>) -> R<Response> {
     let resp = axum::response::Response::builder()
         .header(axum::http::header::CONTENT_TYPE, ct)
         .header(axum::http::header::CONTENT_LENGTH, bytes.len().to_string())
@@ -2411,17 +2421,18 @@ FRP=none"}}"#).unwrap_err();
         let (c, b) = call(&s, "GET", "/_api/tool/showroom", b"", &[]).await;
         assert_eq!((c, b.as_slice()), (404, E_AUTH_BODY));
 
-        // 部署态：_bootstrap/public 三件齐（内容可区分）
+        // 部署态：_bootstrap/public 两件（Skill 包不落盘）
         let dir = root.join("_bootstrap/public");
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join("showroom"), b"\x7fELF-fake-bin").unwrap();
-        std::fs::write(dir.join("showroom-publisher.md"), "# Showroom 发布 skill").unwrap();
         std::fs::write(dir.join("platform_rsa.pub"), "-----BEGIN PUBLIC KEY-----\n").unwrap();
 
         // 签名 + 白名单三件：200 + 字节一致 + CT 按扩展名
+        let skill_zip = showroom_common::skillpkg::zip_bytes();
+        assert!(skill_zip.starts_with(b"PK\x03\x04"));
         let files = [
             ("showroom", &b"\x7fELF-fake-bin"[..], "application/octet-stream"),
-            ("showroom-publisher.md", "# Showroom 发布 skill".as_bytes(), "text/markdown; charset=utf-8"),
+            (showroom_common::skillpkg::SKILL_ZIP, skill_zip.as_slice(), "application/zip"),
             ("platform_rsa.pub", "-----BEGIN PUBLIC KEY-----\n".as_bytes(), "text/plain; charset=utf-8"),
         ];
         for (name, want, ct) in files {
@@ -2434,7 +2445,7 @@ FRP=none"}}"#).unwrap_err();
         }
 
         // 白名单外：未知名 / ../ 穿越形状（路径未解码也须拒）/ 空名 → E_NOTFOUND（404 + msg）
-        for bad in ["/_api/tool/showroomctl", "/_api/tool/../../../etc/passwd", "/_api/tool/", "/_api/tool/.hidden"] {
+        for bad in ["/_api/tool/showroomctl", "/_api/tool/showroom-publisher.md", "/_api/tool/../../../etc/passwd", "/_api/tool/", "/_api/tool/.hidden"] {
             let (c, b) = call(&s, "GET", bad, b"",
                 &[("Authorization", authz("alice", &k, "GET", bad, b"").as_str())]).await;
             assert_eq!(c, 404, "{bad}");
@@ -2442,8 +2453,8 @@ FRP=none"}}"#).unwrap_err();
         }
 
         // 缺文件（白名单内但部署侧未刷新）：E_NOTFOUND 如实报（验签后，非零信息面）
-        std::fs::remove_file(dir.join("showroom-publisher.md")).unwrap();
-        let p2 = "/_api/tool/showroom-publisher.md";
+        std::fs::remove_file(dir.join("platform_rsa.pub")).unwrap();
+        let p2 = "/_api/tool/platform_rsa.pub";
         let (c, b) = call(&s, "GET", p2, b"",
             &[("Authorization", authz("alice", &k, "GET", p2, b"").as_str())]).await;
         assert_eq!(c, 404);

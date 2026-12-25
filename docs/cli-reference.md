@@ -209,9 +209,18 @@ showroom redis get 3 sr_demo_session
 showroom skill [install]     # install 为缺省动作，当前唯一动作（其他动作报「未知动作」）
 ```
 
-把发布 Skill 安装到 `~/.agents/skills/showroom-publisher/`（内嵌于 CLI 的 SKILL.md 操作手册，重复执行覆盖更新）。安装后，编码代理在用户提到「发布 demo / 部署演示环境 / 回滚 demo」等时自动按该手册使用 `showroom` CLI，不手写 curl 或 docker 命令。手册内容：doctor 前置检查、镜像规范（8080 监听 / 子路径 / 环境变量注入）、发布标准流、日常操作、db 维护与硬规则。
+发布 Skill 是一个技能包 `showroom-publisher.zip`（[Agent Skills](https://agentskills.io/specification) 规范：解压后为单一目录 `showroom-publisher/`，根为 `SKILL.md`，另含 `references/cli.md`（本文档随包副本）与 `scripts/install-cli.sh`）。源码在仓库 `skills/showroom-publisher/`，编译期内嵌，两条安装途径拿到的是同一份内容：
 
-## 6. 退出码与错误码
+| 途径 | 做法 | 适用 |
+|---|---|---|
+| 已装 CLI | `showroom skill install` 把整包写入 `~/.agents/skills/showroom-publisher/`（重复执行覆盖更新） | 本机已有 `showroom` |
+| 控制台 | 「帮助 → 工具下载」下载 zip，解压到 `~/.agents/skills/`；「复制给 AI 助手」按钮给出可直接粘贴给编码代理的安装消息 | 新机器、由 AI 助手代为安装 |
+
+安装后，编码代理在用户提到「发布 demo / 部署演示环境 / 回滚 demo」等时自动按该手册使用 `showroom` CLI，不手写 curl 或 docker 命令。手册内容：安装步骤、doctor 前置检查、镜像规范（8080 监听 / 子路径 / 环境变量注入）、发布标准流、日常操作、db 维护与硬规则。
+
+技能包与 CLI 二进制一样只在控制台登录后下载（无匿名分发面），所以没有 CLI 的机器需要先由用户在控制台下载 zip 与 `showroom` 二进制。
+
+## 7. 退出码与错误码
 
 ### 进程退出码
 

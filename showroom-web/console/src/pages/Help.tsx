@@ -4,9 +4,10 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from "@/components/ui/table";
-import { DownloadIcon } from "lucide-react";
+import { DownloadIcon, SendIcon } from "lucide-react";
 import { toast } from "sonner";
 import { apiDo, respErr } from "@/lib/api";
+import { copyText } from "@/lib/clipboard";
 import { CLI_TABLE, ERROR_TABLE, TOOLS_TABLE } from "@/lib/help";
 import { ENV_DESC } from "@/lib/state";
 import { useApp } from "@/lib/app";
@@ -19,14 +20,17 @@ export function Help() {
   return (
     <div className="flex flex-col gap-4">
       <Tabs defaultValue="account" className="flex flex-col gap-4">
-        <TabsList variant="line" className="h-9 w-fit gap-0.5 overflow-x-auto flex-nowrap max-w-full">
-          <TabsTrigger value="account">账号</TabsTrigger>
-          <TabsTrigger value="cli">CLI 使用</TabsTrigger>
-          <TabsTrigger value="mirror">镜像规范</TabsTrigger>
-          <TabsTrigger value="mw">中间件连接</TabsTrigger>
-          <TabsTrigger value="tools">工具下载</TabsTrigger>
-          <TabsTrigger value="errors">错误码</TabsTrigger>
-        </TabsList>
+        {/* 横向滚动放外层：TabsList 自身若设 overflow-x，下划线伪元素会被裁并触发纵向滚动条 */}
+        <div className="-mb-3 max-w-full overflow-x-auto pb-3">
+          <TabsList variant="line" className="h-9 w-fit gap-0.5">
+            <TabsTrigger value="account">账号</TabsTrigger>
+            <TabsTrigger value="cli">CLI 使用</TabsTrigger>
+            <TabsTrigger value="mirror">镜像规范</TabsTrigger>
+            <TabsTrigger value="mw">中间件连接</TabsTrigger>
+            <TabsTrigger value="tools">工具下载</TabsTrigger>
+            <TabsTrigger value="errors">错误码</TabsTrigger>
+          </TabsList>
+        </div>
 
         <TabsContent value="account" className="mt-4 flex flex-col gap-2">
           <h2 className="text-sm font-semibold text-info">登录与账号</h2>
@@ -107,15 +111,27 @@ export function Help() {
           <div className="rounded-lg border">
             <Table>
               <TableHeader>
-                <TableRow className="bg-muted/30"><TableHead className="w-52">文件</TableHead><TableHead>说明</TableHead><TableHead className="w-20 text-right">大小</TableHead><TableHead className="w-24 text-right">操作</TableHead></TableRow>
+                <TableRow className="bg-muted/30"><TableHead className="w-52">文件</TableHead><TableHead>说明</TableHead><TableHead className="w-20 text-right">大小</TableHead><TableHead className="w-60 text-right">操作</TableHead></TableRow>
               </TableHeader>
               <TableBody>
                 {TOOLS_TABLE.map((t) => (
                   <TableRow key={t.file}>
                     <TableCell className="font-mono text-xs">{t.file}</TableCell>
                     <TableCell className="max-w-md text-xs text-muted-foreground">{t.desc}</TableCell>
-                    <TableCell data-size className="text-right font-mono text-xs text-muted-foreground">—</TableCell>
+                    <TableCell data-file-size className="text-right font-mono text-xs text-muted-foreground">—</TableCell>
                     <TableCell className="text-right">
+                      <div className="flex justify-end gap-2">
+                      {t.agent && (
+                        <Button
+                          size="sm" variant="outline"
+                          onClick={async () => {
+                            if (await copyText(t.agent!)) toast.success("已复制，粘贴给 AI 助手即可安装");
+                            else toast.error("复制失败");
+                          }}
+                        >
+                          <SendIcon data-icon="inline-start" />复制给 AI 助手
+                        </Button>
+                      )}
                       <Button
                         size="sm" variant="outline"
                         onClick={async (ev) => {
@@ -131,7 +147,7 @@ export function Help() {
                             a.click();
                             setTimeout(() => URL.revokeObjectURL(a.href), 60000);
                             const mb = (blob.size / 1024 / 1024).toFixed(1);
-                            const cell = btn.closest("tr")?.querySelector("[data-size]");
+                            const cell = btn.closest("tr")?.querySelector("[data-file-size]");
                             if (cell) cell.textContent = `${mb} MB`;
                             toast.success(`已下载 ${t.file}（${mb} MB）`);
                           } catch (e) {
@@ -143,6 +159,7 @@ export function Help() {
                       >
                         <DownloadIcon data-icon="inline-start" />下载
                       </Button>
+                      </div>
                     </TableCell>
                   </TableRow>
                 ))}

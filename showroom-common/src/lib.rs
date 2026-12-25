@@ -32,6 +32,8 @@ pub use {ed25519_dalek, rsa};
 
 /// wasm32 控制台 C-ABI 垫片（SPEC §8.3）；文件内以 `#![cfg(target_arch = "wasm32")]` 整体隔离。
 pub mod opaque;
+/// Agent Skill 包（skills/showroom-publisher/ 编译期内嵌：CLI 安装 / ctl 下发 zip）。
+pub mod skillpkg;
 /// 传输层信封流式状态机（隧道网关 / SRTP 帧格式；§2 信封的流式适配）。
 pub mod srtp;
 pub mod wasm_shim;
