@@ -19,6 +19,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { CopyIcon, ShieldAlertIcon, UserPlusIcon } from "lucide-react";
 import { toast } from "sonner";
 import { api } from "@/lib/api";
+import { copyText } from "@/lib/clipboard";
 import { useApp, fmtTime } from "@/lib/app";
 import { randAlnum } from "@/lib/bytes";
 import { StatusBadge } from "@/components/StatusBadge";
@@ -261,8 +262,7 @@ function UserAddDialog({ open, onOpenChange, onDone }: { open: boolean; onOpenCh
   }
 
   const copy = (v: string, what: string) => {
-    navigator.clipboard?.writeText(v);
-    toast.success(`已复制${what}`);
+    void copyText(v).then((ok) => { if (ok) toast.success(`已复制${what}`); else toast.error("复制失败"); });
   };
 
   return (
@@ -340,7 +340,7 @@ function PasswdSetDialog({ user, pw, onClose }: { user: string | null; pw: strin
           <code className="rounded bg-muted px-2 py-1 font-mono text-base">{pw}</code>
           <Button
             size="sm" variant="outline"
-            onClick={() => { navigator.clipboard?.writeText(pw); toast.success("已复制密码"); }}
+            onClick={async () => { if (await copyText(pw)) toast.success("已复制密码"); else toast.error("复制失败"); }}
           >
             <CopyIcon data-icon="inline-start" />复制密码
           </Button>

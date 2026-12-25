@@ -15,6 +15,7 @@ import {
 import { cn } from "cn";
 import { toast } from "sonner";
 import { api } from "@/lib/api";
+import { copyText } from "@/lib/clipboard";
 import { useApp, apiFailToast, externalUrl } from "@/lib/app";
 import { checkProj, pemReady } from "@/lib/state";
 import { randAlnum } from "@/lib/bytes";
@@ -482,7 +483,7 @@ export function Publish({
               <a href={doneUrl} target="_blank" rel="noopener" className="text-base font-mono font-semibold text-info hover:underline">
                 {doneUrl}
               </a>
-              <Button size="sm" variant="outline" onClick={() => { navigator.clipboard?.writeText(doneUrl); toast.success("已复制访问地址"); }}>
+              <Button size="sm" variant="outline" onClick={async () => { if (await copyText(doneUrl)) toast.success("已复制访问地址"); else toast.error("复制失败"); }}>
                 <CopyIcon data-icon="inline-start" />复制地址
               </Button>
             </div>

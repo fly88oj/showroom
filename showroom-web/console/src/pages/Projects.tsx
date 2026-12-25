@@ -20,6 +20,7 @@ import {
 } from "lucide-react";
 import { cn } from "cn";
 import { consumeNdjson, api } from "@/lib/api";
+import { copyText } from "@/lib/clipboard";
 import { ENV_DESC } from "@/lib/state";
 import { toast } from "sonner";
 import { useApp, apiFailToast, fmtTime, externalUrl, isPrivateHost, type Project } from "@/lib/app";
@@ -426,7 +427,7 @@ function EnvDialog({ project, onClose }: { project: Project | null; onClose: () 
               <div key={label} className="flex items-center gap-2 text-xs">
                 <span className="w-20 shrink-0 font-medium">{label}</span>
                 <code className="flex-1 break-all rounded bg-muted px-2 py-1 font-mono">{v}</code>
-                <Button variant="ghost" size="sm" onClick={() => { void navigator.clipboard.writeText(v); toast.success("已复制"); }}>复制</Button>
+                <Button variant="ghost" size="sm" onClick={async () => { if (await copyText(v)) toast.success("已复制"); else toast.error("复制失败"); }}>复制</Button>
               </div>
             ))}
           </div>
